@@ -1,0 +1,19 @@
+{
+  "assumptions": {
+    "waste_cost_per_meal": 40,
+    "shortage_cost_per_meal": 60
+  },
+  "current_rule": {
+    "wasted_meals": 4421,
+    "short_meals": 1078,
+    "total_cost": 241520.0
+  },
+  "recommended": {
+    "wasted_meals": 1446,
+    "short_meals": 618,
+    "total_cost": 94920.0
+  },
+  "waste_reduction_pct": 67.3,
+  "cost_saving_total": 146600.0,
+  "cost_saving_per_day": 1628.9
+}

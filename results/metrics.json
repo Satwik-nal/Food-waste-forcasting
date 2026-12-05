@@ -1,0 +1,22 @@
+{
+  "test_period": {
+    "start": "2026-09-06",
+    "end": "2026-12-04",
+    "days": 90
+  },
+  "models": {
+    "naive_last_week": {
+      "mae": 48.8,
+      "mape": 14.3
+    },
+    "moving_avg_7": {
+      "mae": 92.0,
+      "mape": 34.3
+    },
+    "lightgbm": {
+      "mae": 20.9,
+      "mape": 6.2
+    }
+  },
+  "interval_coverage_80": 0.8
+}
