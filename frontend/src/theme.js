@@ -1,17 +1,17 @@
-// Interstellar Command UI design tokens
+// Human-centered editorial & SaaS color palette
 export const THEME = {
-  obsidian: "#04060D",
-  cosmos: "#080D1A",
-  panel: "rgba(13, 20, 36, 0.76)",
-  panelSolid: "#0D1424",
-  border: "rgba(148, 163, 184, 0.16)",
-  textPrimary: "#F1F5F9",
-  textSecondary: "#94A3B8",
-  cyan: "#22D3EE",
-  blue: "#38BDF8",
-  indigo: "#818CF8",
-  amber: "#F59E0B",
-  gold: "#FBBF24",
-  emerald: "#10B981",
-  coral: "#FB7185",
+  bg: "#FAFAF9",           // Stone 50 (warm paper canvas)
+  surface: "#FFFFFF",      // Pure white cards
+  surfaceMuted: "#F5F5F4", // Stone 100 (subtle wells & table headers)
+  border: "#E7E5E4",       // Stone 200 (crisp hairlines)
+  ink: "#1C1917",          // Stone 900 (primary text & actuals)
+  inkSecondary: "#57534E", // Stone 600 (labels)
+  inkMuted: "#78716C",     // Stone 500 (axes & hints)
+  forest: "#166534",       // Brand primary (botanical green)
+  forestLight: "#DCFCE7",  // Soft green tint
+  terracotta: "#C2410C",   // Secondary warm accent (baseline / alerts)
+  terracottaLight: "#FFEDD5",
+  crimson: "#B91C1C",      // Error / shortage
+  crimsonLight: "#FEE2E2",
+  stoneBar: "#D6D3D1",     // Muted baseline bars & confidence band
 };

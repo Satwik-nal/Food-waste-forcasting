@@ -27,33 +27,41 @@ import {
 import { THEME } from "./theme.js";
 
 const DEFAULT_MENU_TYPES = ["Biryani", "Dal-Rice", "Chapati-Curry", "Special"];
+
+const MENU_IMAGES = {
+  Biryani: "/images/menu-biryani.jpg",
+  "Dal-Rice": "/images/menu-dal-rice.jpg",
+  "Chapati-Curry": "/images/menu-chapati-curry.jpg",
+  Special: "/images/menu-special.jpg",
+};
+
 const TABS = [
-  { id: "Recommendation", label: "Command Deck" },
-  { id: "Staff sheet", label: "Kitchen Logistics" },
-  { id: "Model vs baseline", label: "Telemetry & Impact" },
+  { id: "Recommendation", label: "Forecast" },
+  { id: "Staff sheet", label: "Staff Sheet" },
+  { id: "Model vs baseline", label: "Model Performance" },
 ];
 
 const MODEL_LABELS = {
-  naive_last_week: "Naive Last Week",
-  moving_avg_7: "7-Day Moving Avg",
+  naive_last_week: "Naive last week",
+  moving_avg_7: "7-day moving avg",
   lightgbm: "LightGBM",
 };
 
 const SCENARIOS = [
   {
-    name: "Standard Weekday",
+    name: "Regular weekday",
     patch: { is_holiday: 0, is_exam_week: 0, is_event: 0, menu_type: "Biryani", temp_c: 26, rain_mm: 0 },
   },
   {
-    name: "Campus Event",
+    name: "Campus event",
     patch: { is_holiday: 0, is_exam_week: 0, is_event: 1, menu_type: "Special", temp_c: 27, rain_mm: 0 },
   },
   {
-    name: "Exam Week",
+    name: "Exam week",
     patch: { is_holiday: 0, is_exam_week: 1, is_event: 0, menu_type: "Dal-Rice", temp_c: 25, rain_mm: 0 },
   },
   {
-    name: "Heavy Monsoon",
+    name: "Rainy day",
     patch: { is_holiday: 0, is_exam_week: 0, is_event: 0, menu_type: "Chapati-Curry", temp_c: 21, rain_mm: 28 },
   },
 ];
@@ -79,32 +87,13 @@ function fmtCurrency(value, signed = false) {
   return `Rs ${absFormatted}`;
 }
 
-function OrbitalLogo() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke={THEME.cyan} strokeWidth="1.5" strokeDasharray="3 3" />
-      <ellipse
-        cx="12"
-        cy="12"
-        rx="10"
-        ry="4.2"
-        transform="rotate(-28 12 12)"
-        stroke={THEME.indigo}
-        strokeWidth="1.5"
-      />
-      <circle cx="12" cy="12" r="2.6" fill={THEME.cyan} />
-      <circle cx="18.2" cy="8.5" r="1.4" fill={THEME.gold} />
-    </svg>
-  );
-}
-
-function SwitchRow({ label, hint, checked, onChange }) {
+function SwitchItem({ label, checked, onChange }) {
   return (
     <div
       role="switch"
       aria-checked={checked}
       tabIndex={0}
-      className="toggle-row"
+      className="switch-item"
       onClick={() => onChange(!checked)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -113,43 +102,40 @@ function SwitchRow({ label, hint, checked, onChange }) {
         }
       }}
     >
-      <div className="toggle-text">
-        <span className="toggle-name">{label}</span>
-        <span className="toggle-hint">{hint}</span>
-      </div>
+      <span className="switch-title">{label}</span>
       <div className={`switch-track ${checked ? "on" : ""}`}>
-        <div className="switch-thumb" />
+        <div className="switch-knob" />
       </div>
     </div>
   );
 }
 
-function GlassTooltip({ active, payload, label }) {
+function ChartTooltip({ active, payload, label }) {
   if (!active || !payload || payload.length === 0) return null;
   return (
     <div
       style={{
-        backgroundColor: "rgba(4, 6, 13, 0.94)",
-        border: "1px solid rgba(34, 211, 238, 0.35)",
-        borderRadius: "12px",
-        padding: "10px 14px",
-        boxShadow: "0 12px 30px rgba(0, 0, 0, 0.6)",
-        fontFamily: "var(--font-mono)",
+        backgroundColor: THEME.surface,
+        border: `1px solid ${THEME.border}`,
+        borderRadius: "8px",
+        padding: "9px 12px",
+        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.08)",
+        fontFamily: "var(--font-sans)",
         fontSize: "0.78rem",
-        color: THEME.textPrimary,
+        color: THEME.ink,
       }}
     >
-      <div style={{ color: THEME.cyan, marginBottom: 6, fontWeight: 700 }}>{label}</div>
+      <div style={{ fontWeight: 600, marginBottom: 5, color: THEME.ink }}>{label}</div>
       {payload.map((entry) => {
         if (Array.isArray(entry.value)) {
           return (
-            <div key={entry.name} style={{ color: THEME.textSecondary, marginBottom: 2 }}>
+            <div key={entry.name} style={{ color: THEME.inkSecondary, marginBottom: 2 }}>
               {entry.name}: {Math.round(entry.value[0])} – {Math.round(entry.value[1])}
             </div>
           );
         }
         return (
-          <div key={entry.name} style={{ color: entry.color || THEME.textPrimary, marginBottom: 2 }}>
+          <div key={entry.name} style={{ color: entry.color || THEME.ink, marginBottom: 2, fontWeight: 500 }}>
             {entry.name}: {typeof entry.value === "number" ? entry.value.toLocaleString("en-IN") : entry.value}
           </div>
         );
@@ -310,12 +296,11 @@ export default function App() {
     ? Math.max(...staffData.items.map((item) => Number(item.kg || 0)), 1)
     : 1;
 
-  // Position of forecast inside [low, high] for the range gauge
   const forecastPctInRange = recommendation
     ? Math.min(
-        92,
+        90,
         Math.max(
-          8,
+          10,
           ((recommendation.forecast - recommendation.low) /
             Math.max(recommendation.high - recommendation.low, 1)) *
             100
@@ -324,30 +309,25 @@ export default function App() {
     : 50;
 
   return (
-    <div className="cosmos-shell">
-      <div className="cosmos-grid" aria-hidden="true" />
-      <div className="cosmos-orbit" aria-hidden="true" />
-
+    <div className="page-shell">
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark">
-              <OrbitalLogo />
-            </div>
+            <div className="brand-mark">NN</div>
             <div>
-              <div className="brand-kicker">NEURAL NEXUS · PS 05</div>
-              <div className="brand-title">Orbital Provisioning Engine</div>
+              <div className="brand-name">Neural Nexus</div>
+              <div className="brand-sub">Canteen Food Waste Forecasting</div>
             </div>
           </div>
 
-          <nav className="nav-pills" role="tablist" aria-label="Workspace sections">
+          <nav className="nav-tabs" role="tablist" aria-label="Primary sections">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
-                className={`nav-pill ${activeTab === tab.id ? "active" : ""}`}
+                className={`nav-tab ${activeTab === tab.id ? "active" : ""}`}
                 onClick={() => setActiveTab(tab.id)}
               >
                 {tab.label}
@@ -355,73 +335,71 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="status-cluster">
-            <div className={`telemetry-pill ${mode === "real" ? "live" : "demo"}`}>
-              <span className="pulse-dot" />
+          <div>
+            <span className={`status-badge ${mode === "real" ? "live" : "demo"}`}>
+              <span className="status-dot" />
               {mode === "real"
-                ? `LIVE ENGINE · LGBM ${metaInfo?.lightgbm_version || "4.6.0"}`
-                : "STUB DEMO ENGINE"}
-            </div>
+                ? `Live · LightGBM ${metaInfo?.lightgbm_version || "4.6.0"}`
+                : "Demo mode (stub)"}
+            </span>
           </div>
         </div>
       </header>
 
       <main className="workspace">
         {mode === "stub" && (
-          <div className="demo-alert" role="status">
-            <span>DEMO MODE: using placeholder numbers (ML runtime artifacts unavailable in this environment)</span>
-            <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>MODE: STUB</span>
+          <div className="demo-notice" role="status">
+            <span>DEMO MODE: using placeholder numbers because LightGBM/pandas are not loaded in this Python environment.</span>
           </div>
         )}
 
-        <section className="hero-header">
+        <section className="hero-banner">
           <div>
-            <div className="hero-eyebrow">
-              <span>INTERCONTINENTAL DEMAND TELEMETRY</span>
-              <span>//</span>
-              <span>NEWSVENDOR OPTIMIZATION</span>
-            </div>
-            <h1 className="hero-title">Precision Kitchen Provisioning</h1>
+            <div className="hero-eyebrow">Daily Kitchen Planning · PS 05</div>
+            <h1 className="hero-title">Next-Day Meal Demand &amp; Prep Planner</h1>
             <p className="hero-subtitle">
-              Real-time LightGBM demand forecasting paired with asymmetric cost optimization to minimize
-              overproduction waste while protecting student meal availability.
+              Forecast tomorrow&apos;s canteen demand with an 80% range and get a prep target that
+              balances leftover waste against meal shortages.
             </p>
+            <div className="hero-meta-row">
+              <div className="hero-meta-item">
+                <span className="hero-meta-label">Service date</span>
+                <span className="hero-meta-value">{context.date}</span>
+              </div>
+              <div className="hero-meta-item">
+                <span className="hero-meta-label">Planned menu</span>
+                <span className="hero-meta-value">{context.menu_type}</span>
+              </div>
+              <div className="hero-meta-item">
+                <span className="hero-meta-label">History up to</span>
+                <span className="hero-meta-value">{metaInfo?.last_history_date || "—"}</span>
+              </div>
+            </div>
           </div>
 
-          <div className="hero-meta-badges">
-            <div className="meta-chip">
-              <span className="meta-chip-label">History Horizon</span>
-              <span className="meta-chip-value">
-                {metaInfo?.last_history_date || "—"}
-              </span>
-            </div>
-            <div className="meta-chip">
-              <span className="meta-chip-label">Target Date</span>
-              <span className="meta-chip-value">{context.date}</span>
-            </div>
-            <div className="meta-chip">
-              <span className="meta-chip-label">Active Menu</span>
-              <span className="meta-chip-value">{context.menu_type}</span>
-            </div>
+          <div className="hero-media">
+            <img
+              src="/images/hero-kitchen.jpg"
+              alt="Campus canteen serving counter"
+            />
           </div>
         </section>
 
-        {error && <div className="error-banner">{error}</div>}
+        {error && <div className="error-callout">{error}</div>}
 
         {activeTab === "Recommendation" && (
           <div className="command-grid">
-            <aside className="glass-card control-dock">
-              <div className="panel-header" style={{ marginBottom: 4 }}>
-                <h2 className="panel-title">Simulation Parameters</h2>
-                <span className="panel-tag">Context Input</span>
+            <aside className="card controls-panel">
+              <div className="card-header" style={{ marginBottom: 0 }}>
+                <h2 className="card-title">Tomorrow&apos;s Service</h2>
+                <span className="card-caption">Inputs</span>
               </div>
 
-              <div className="input-group">
-                <div className="input-label-row">
-                  <span>Quick Scenarios</span>
-                  <span className="mono-readout">1-Click</span>
+              <div className="field-group">
+                <div className="field-label">
+                  <span>Presets</span>
                 </div>
-                <div className="preset-strip">
+                <div className="preset-row">
                   {SCENARIOS.map((sc) => (
                     <button
                       key={sc.name}
@@ -435,86 +413,81 @@ export default function App() {
                 </div>
               </div>
 
-              <label className="input-group">
-                <div className="input-label-row">
-                  <span>Target Service Date</span>
-                  <span className="mono-readout">YYYY-MM-DD</span>
-                </div>
+              <label className="field-group">
+                <span className="field-label">Date</span>
                 <input
                   type="date"
-                  className="cyber-input"
+                  className="text-input"
                   value={context.date}
                   onChange={(e) => updateField("date", e.target.value)}
                 />
               </label>
 
-              <div className="input-group">
-                <div className="input-label-row">
-                  <span>Menu Configuration</span>
-                  <span className="mono-readout">{context.menu_type}</span>
-                </div>
+              <div className="field-group">
+                <span className="field-label">Menu type</span>
                 <div className="menu-grid">
                   {menuTypes.map((item) => (
                     <button
                       key={item}
                       type="button"
-                      className={`menu-chip ${context.menu_type === item ? "active" : ""}`}
+                      className={`menu-option ${context.menu_type === item ? "active" : ""}`}
                       onClick={() => updateField("menu_type", item)}
                     >
-                      {item}
+                      <img
+                        src={MENU_IMAGES[item] || "/images/menu-biryani.jpg"}
+                        alt={item}
+                      />
+                      <span className="menu-option-name">{item}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="toggles-stack">
-                <SwitchRow
-                  label="Public Holiday"
-                  hint="Campus closed / reduced footfall"
+              <div className="switch-list">
+                <SwitchItem
+                  label="Public holiday"
                   checked={context.is_holiday === 1}
                   onChange={(val) => updateField("is_holiday", val ? 1 : 0)}
                 />
-                <SwitchRow
-                  label="Exam Week"
-                  hint="Modified study schedule & dining shifts"
+                <SwitchItem
+                  label="Exam week"
                   checked={context.is_exam_week === 1}
                   onChange={(val) => updateField("is_exam_week", val ? 1 : 0)}
                 />
-                <SwitchRow
-                  label="Campus Event"
-                  hint="Festivals, conferences, or symposium spike"
+                <SwitchItem
+                  label="Campus event"
                   checked={context.is_event === 1}
                   onChange={(val) => updateField("is_event", val ? 1 : 0)}
                 />
               </div>
 
-              <label className="input-group">
-                <div className="input-label-row">
-                  <span>Ambient Temperature</span>
-                  <span className="mono-readout">{Number(context.temp_c).toFixed(1)} °C</span>
+              <label className="field-group">
+                <div className="field-label">
+                  <span>Temperature</span>
+                  <span className="field-value">{Number(context.temp_c).toFixed(1)} °C</span>
                 </div>
                 <input
                   type="range"
                   min="10"
                   max="44"
                   step="0.5"
-                  className="cyber-slider"
+                  className="range-input"
                   value={context.temp_c}
                   onChange={(e) => updateField("temp_c", Number(e.target.value))}
                 />
               </label>
 
-              <label className="input-group">
-                <div className="input-label-row">
-                  <span>Expected Rainfall</span>
-                  <span className="mono-readout">{Number(context.rain_mm).toFixed(1)} mm</span>
+              <label className="field-group">
+                <div className="field-label">
+                  <span>Rainfall</span>
+                  <span className="field-value">{Number(context.rain_mm).toFixed(1)} mm</span>
                 </div>
                 <input
                   type="range"
                   min="0"
                   max="60"
                   step="0.5"
-                  className="cyber-slider"
+                  className="range-input"
                   value={context.rain_mm}
                   onChange={(e) => updateField("rain_mm", Math.max(0, Number(e.target.value)))}
                 />
@@ -522,155 +495,137 @@ export default function App() {
 
               <button
                 type="button"
-                className="cta-btn"
+                className="primary-btn"
                 onClick={() => setContext((prev) => ({ ...prev }))}
               >
-                {loading ? "Synthesizing Trajectory..." : "Recalculate Provisioning"}
+                {loading ? "Updating..." : "Update forecast"}
               </button>
             </aside>
 
-            <section className="deck-stack">
+            <section className="stack">
               {recommendation ? (
                 <>
                   <div className="kpi-grid">
-                    <div className="kpi-card accent-cyan">
-                      <div className="kpi-top">
-                        <span className="kpi-label">Demand Forecast</span>
-                        <span className="kpi-badge">80% CI</span>
+                    <div className="kpi-card">
+                      <div className="kpi-header">
+                        <span className="kpi-label">Expected demand</span>
+                        <span className="kpi-pill">80% range</span>
                       </div>
-                      <div className="kpi-value">
+                      <div className="kpi-number">
                         {fmtInt(recommendation.forecast)}
                         <span className="unit">meals</span>
                       </div>
-                      <div className="range-gauge">
-                        <div className="range-track">
-                          <div
-                            className="range-fill"
-                            style={{
-                              left: "8%",
-                              width: `${Math.max(18, Math.min(84, forecastPctInRange))}%`,
-                            }}
-                          />
-                        </div>
-                        <div className="range-labels">
-                          <span>P10: {fmtInt(recommendation.low)}</span>
-                          <span>P90: {fmtInt(recommendation.high)}</span>
-                        </div>
+                      <div className="ci-track">
+                        <div
+                          className="ci-fill"
+                          style={{
+                            left: "10%",
+                            width: `${Math.max(20, Math.min(80, forecastPctInRange))}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="ci-labels">
+                        <span>Low: {fmtInt(recommendation.low)}</span>
+                        <span>High: {fmtInt(recommendation.high)}</span>
                       </div>
                     </div>
 
-                    <div className="kpi-card accent-amber">
-                      <div className="kpi-top">
-                        <span className="kpi-label">Recommended Prep</span>
-                        <span className="kpi-badge">ACTIONABLE</span>
+                    <div className="kpi-card">
+                      <div className="kpi-header">
+                        <span className="kpi-label">Recommended prep</span>
+                        <span className="kpi-pill green">Kitchen target</span>
                       </div>
-                      <div className="kpi-value" style={{ color: THEME.gold }}>
+                      <div className="kpi-number" style={{ color: THEME.forest }}>
                         {fmtInt(recommendation.prep_quantity)}
                         <span className="unit">meals</span>
                       </div>
-                      <div className="kpi-sub">
-                        Naive baseline: <strong style={{ color: THEME.textPrimary }}>{fmtInt(recommendation.baseline_forecast)}</strong> meals
+                      <div className="kpi-meta">
+                        Baseline forecast: {fmtInt(recommendation.baseline_forecast)} meals
                       </div>
                     </div>
 
-                    <div className="kpi-card accent-emerald">
-                      <div className="kpi-top">
-                        <span className="kpi-label">Expected Saving</span>
-                        <span className="kpi-badge">VS BASELINE</span>
+                    <div className="kpi-card">
+                      <div className="kpi-header">
+                        <span className="kpi-label">Expected saving</span>
+                        <span className="kpi-pill">vs. baseline</span>
                       </div>
                       <div
-                        className="kpi-value"
+                        className="kpi-number"
                         style={{
-                          color: recommendation.expected_saving >= 0 ? THEME.emerald : THEME.coral,
+                          color: recommendation.expected_saving >= 0 ? THEME.forest : THEME.crimson,
                         }}
                       >
                         {fmtCurrency(recommendation.expected_saving, true)}
                       </div>
-                      <div className="kpi-sub">
-                        Expected waste:{" "}
-                        <strong style={{ color: THEME.textPrimary }}>
-                          {Number(recommendation.expected_waste).toFixed(1)}
-                        </strong>{" "}
-                        meals
+                      <div className="kpi-meta">
+                        Expected waste: {Number(recommendation.expected_waste).toFixed(1)} meals
                       </div>
                     </div>
                   </div>
 
-                  <div className="synthesis-card">
-                    <div>
-                      <strong style={{ color: THEME.cyan }}>Kitchen Brief:</strong> Prepare{" "}
-                      <strong>{fmtInt(recommendation.prep_quantity)} meals</strong> for{" "}
-                      <strong>{context.menu_type}</strong> on{" "}
-                      <span style={{ fontFamily: "var(--font-mono)" }}>{context.date}</span>. The
-                      80% demand window spans{" "}
-                      <strong>
-                        {fmtInt(recommendation.low)}–{fmtInt(recommendation.high)}
-                      </strong>{" "}
-                      meals against a naive last-week baseline of{" "}
-                      <strong>{fmtInt(recommendation.baseline_forecast)}</strong> meals.
-                    </div>
+                  <div className="summary-callout">
+                    Prepare <strong>{fmtInt(recommendation.prep_quantity)} meals</strong> for{" "}
+                    <strong>{context.menu_type}</strong> on {context.date}. Demand is likely to fall
+                    between{" "}
+                    <strong>
+                      {fmtInt(recommendation.low)} and {fmtInt(recommendation.high)} meals
+                    </strong>
+                    , compared with the naive last-week estimate of{" "}
+                    <strong>{fmtInt(recommendation.baseline_forecast)} meals</strong>.
                   </div>
 
                   {recommendation.warning && (
-                    <div className="warning-banner" role="alert">
-                      <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700 }}>ALERT //</span>
-                      <span>{recommendation.warning}</span>
+                    <div className="warning-callout" role="alert">
+                      {recommendation.warning}
                     </div>
                   )}
                 </>
               ) : (
-                <div className="empty-state">Initializing forecasting telemetry...</div>
+                <div className="empty-notice">Loading forecast...</div>
               )}
 
-              <div className="glass-card">
-                <div className="panel-header">
+              <div className="card">
+                <div className="card-header">
                   <div>
-                    <h2 className="panel-title">Recent 30-Day Canteen Pulse</h2>
-                    <span style={{ fontSize: "0.82rem", color: THEME.textSecondary }}>
-                      Actual meals served vs. legacy kitchen preparation counts
-                    </span>
+                    <h2 className="card-title">Last 30 days: meals served vs. prepared</h2>
+                    <span className="card-caption">Daily canteen history from data/canteen_daily.csv</span>
                   </div>
-                  <span className="panel-tag">History Stream</span>
                 </div>
 
                 {Array.isArray(historyData) && historyData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={270}>
-                    <AreaChart data={historyData} margin={{ top: 10, right: 14, left: 0, bottom: 0 }}>
+                  <ResponsiveContainer width="100%" height={260}>
+                    <AreaChart data={historyData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                       <defs>
-                        <linearGradient id="gradServed" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor={THEME.cyan} stopOpacity={0.38} />
-                          <stop offset="95%" stopColor={THEME.cyan} stopOpacity={0.0} />
-                        </linearGradient>
-                        <linearGradient id="gradPrepared" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor={THEME.amber} stopOpacity={0.22} />
-                          <stop offset="95%" stopColor={THEME.amber} stopOpacity={0.0} />
+                        <linearGradient id="fillServed" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor={THEME.forest} stopOpacity={0.16} />
+                          <stop offset="95%" stopColor={THEME.forest} stopOpacity={0.0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid stroke="rgba(148,163,184,0.1)" strokeDasharray="3 3" />
-                      <XAxis dataKey="date" stroke={THEME.textMuted} tick={{ fontSize: 11 }} minTickGap={22} />
-                      <YAxis stroke={THEME.textMuted} tick={{ fontSize: 11 }} />
-                      <Tooltip content={<GlassTooltip />} />
+                      <CartesianGrid stroke={THEME.border} vertical={false} />
+                      <XAxis dataKey="date" stroke={THEME.inkMuted} tick={{ fontSize: 11 }} minTickGap={24} />
+                      <YAxis stroke={THEME.inkMuted} tick={{ fontSize: 11 }} />
+                      <Tooltip content={<ChartTooltip />} />
                       <Legend />
                       <Area
                         type="monotone"
                         dataKey="meals_prepared"
-                        name="Meals Prepared (Legacy)"
-                        stroke={THEME.amber}
-                        strokeWidth={2}
-                        fill="url(#gradPrepared)"
+                        name="Meals prepared"
+                        stroke={THEME.terracotta}
+                        strokeWidth={1.8}
+                        fill="none"
                       />
                       <Area
                         type="monotone"
                         dataKey="meals_served"
-                        name="Meals Served (Actual)"
-                        stroke={THEME.cyan}
-                        strokeWidth={2.5}
-                        fill="url(#gradServed)"
+                        name="Meals served"
+                        stroke={THEME.forest}
+                        strokeWidth={2.2}
+                        fill="url(#fillServed)"
                       />
                     </AreaChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="empty-state">Historical canteen data not generated yet</div>
+                  <div className="empty-notice">Historical canteen data not generated yet</div>
                 )}
               </div>
             </section>
@@ -678,57 +633,37 @@ export default function App() {
         )}
 
         {activeTab === "Staff sheet" && (
-          <section className="deck-stack">
-            <div className="kpi-grid">
-              <div className="kpi-card accent-amber">
-                <div className="kpi-top">
-                  <span className="kpi-label">Target Meals</span>
-                  <span className="kpi-badge">{context.menu_type}</span>
-                </div>
-                <div className="kpi-value" style={{ color: THEME.gold }}>
-                  {fmtInt(recommendation?.prep_quantity ?? 0)}
-                  <span className="unit">plates</span>
-                </div>
-                <div className="kpi-sub">Scheduled service date: {context.date}</div>
-              </div>
-
-              <div className="kpi-card accent-cyan">
-                <div className="kpi-top">
-                  <span className="kpi-label">Total Raw Mass</span>
-                  <span className="kpi-badge">SCALED</span>
-                </div>
-                <div className="kpi-value">
-                  {totalStaffKg.toFixed(1)}
-                  <span className="unit">kg</span>
-                </div>
-                <div className="kpi-sub">Across {staffData?.items?.length || 0} base ingredients</div>
-              </div>
-
-              <div className="kpi-card accent-emerald">
-                <div className="kpi-top">
-                  <span className="kpi-label">Recipe Calibration</span>
-                  <span className="kpi-badge">EDITABLE</span>
-                </div>
-                <div className="kpi-value" style={{ fontSize: "1.15rem", lineHeight: 1.35, color: THEME.textPrimary }}>
+          <section className="stack">
+            <div className="kitchen-photo-card">
+              <img
+                src="/images/canteen-prep.jpg"
+                alt="Canteen kitchen preparation trays"
+              />
+              <div className="kitchen-photo-body">
+                <span className="hero-eyebrow" style={{ marginBottom: 2 }}>Kitchen Prep Sheet</span>
+                <h2 className="card-title" style={{ fontSize: "1.2rem" }}>
+                  {context.menu_type} — {fmtInt(recommendation?.prep_quantity ?? 0)} meals ({totalStaffKg.toFixed(1)} kg total)
+                </h2>
+                <p style={{ margin: 0, fontSize: "0.86rem", color: THEME.inkSecondary, lineHeight: 1.5 }}>
                   {staffData?.assumptions_note ||
                     "Assumptions: editable, replace with your canteen's recipes"}
-                </div>
+                </p>
               </div>
             </div>
 
             {staffData ? (
-              <div className="logistics-grid">
-                <div className="glass-card">
-                  <div className="panel-header">
-                    <h2 className="panel-title">Kitchen Raw Ingredient Allocation</h2>
-                    <span className="panel-tag">Cook View</span>
+              <div className="staff-layout">
+                <div className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">Ingredient quantities</h2>
+                    <span className="card-caption">{context.date}</span>
                   </div>
-                  <table className="nexus-table">
+                  <table className="clean-table">
                     <thead>
                       <tr>
                         <th>Ingredient</th>
-                        <th>Weight (kg)</th>
-                        <th>Relative Share</th>
+                        <th>Quantity</th>
+                        <th>Share</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -736,13 +671,13 @@ export default function App() {
                         const pct = Math.max(8, (Number(item.kg) / maxIngredientKg) * 100);
                         return (
                           <tr key={item.ingredient}>
-                            <td style={{ fontWeight: 600 }}>{item.ingredient}</td>
-                            <td style={{ fontFamily: "var(--font-mono)", color: THEME.gold, fontWeight: 700 }}>
+                            <td style={{ fontWeight: 500 }}>{item.ingredient}</td>
+                            <td style={{ fontFamily: "var(--font-mono)", fontWeight: 600 }}>
                               {Number(item.kg).toFixed(2)} kg
                             </td>
                             <td>
-                              <div className="mass-bar-wrap">
-                                <div className="mass-bar-fill" style={{ width: `${pct}%` }} />
+                              <div className="share-track">
+                                <div className="share-fill" style={{ width: `${pct}%` }} />
                               </div>
                             </td>
                           </tr>
@@ -752,117 +687,98 @@ export default function App() {
                   </table>
                 </div>
 
-                <div className="glass-card">
-                  <div className="panel-header">
-                    <h2 className="panel-title">WhatsApp Dispatch</h2>
+                <div className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">WhatsApp summary</h2>
                     <button
                       type="button"
-                      className={`copy-btn ${copied ? "copied" : ""}`}
+                      className={`secondary-btn ${copied ? "copied" : ""}`}
                       onClick={handleCopyWhatsApp}
                     >
-                      {copied ? "COPIED TO CLIPBOARD" : "COPY FOR WHATSAPP"}
+                      {copied ? "Copied" : "Copy for WhatsApp"}
                     </button>
                   </div>
-                  <div className="terminal-box">
-                    <div className="terminal-bar">
-                      <div className="terminal-dots">
-                        <span />
-                        <span />
-                        <span />
-                      </div>
-                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.72rem", color: THEME.textMuted }}>
-                        kitchen_brief.txt
-                      </span>
-                    </div>
-                    <pre className="terminal-pre">{staffData.plain_text}</pre>
-                  </div>
+                  <pre className="slip-box">{staffData.plain_text}</pre>
                 </div>
               </div>
             ) : (
-              <div className="empty-state">Waiting for recommendation quantity...</div>
+              <div className="empty-notice">Waiting for recommendation quantity...</div>
             )}
           </section>
         )}
 
         {activeTab === "Model vs baseline" && (
-          <section className="deck-stack">
+          <section className="stack">
             {impactData === undefined ? (
-              <div className="empty-state">Loading impact telemetry...</div>
+              <div className="empty-notice">Loading impact results...</div>
             ) : impactData === null ? (
-              <div className="empty-state">Results not generated yet</div>
+              <div className="empty-notice">Results not generated yet</div>
             ) : (
               <>
                 <div className="kpi-grid">
-                  <div className="kpi-card accent-emerald">
-                    <div className="kpi-top">
-                      <span className="kpi-label">Waste Reduction</span>
-                      <span className="kpi-badge">90-DAY TEST</span>
+                  <div className="kpi-card">
+                    <div className="kpi-header">
+                      <span className="kpi-label">Waste reduction</span>
+                      <span className="kpi-pill green">90-day test</span>
                     </div>
-                    <div className="kpi-value" style={{ color: THEME.emerald }}>
+                    <div className="kpi-number" style={{ color: THEME.forest }}>
                       {Number(impactData.waste_reduction_pct).toFixed(1)}%
                     </div>
-                    <div className="kpi-sub">
+                    <div className="kpi-meta">
                       {fmtInt(impactData.current_rule.wasted_meals)} →{" "}
-                      <strong style={{ color: THEME.textPrimary }}>
-                        {fmtInt(impactData.recommended.wasted_meals)}
-                      </strong>{" "}
-                      wasted meals
+                      {fmtInt(impactData.recommended.wasted_meals)} wasted meals
                     </div>
                   </div>
 
-                  <div className="kpi-card accent-cyan">
-                    <div className="kpi-top">
-                      <span className="kpi-label">Daily Cost Saving</span>
-                      <span className="kpi-badge">PER DAY</span>
+                  <div className="kpi-card">
+                    <div className="kpi-header">
+                      <span className="kpi-label">Daily cost saving</span>
+                      <span className="kpi-pill">Average</span>
                     </div>
-                    <div className="kpi-value" style={{ color: THEME.cyan }}>
+                    <div className="kpi-number">
                       {fmtCurrency(impactData.cost_saving_per_day)}
                     </div>
-                    <div className="kpi-sub">
+                    <div className="kpi-meta">
                       Short meals: {fmtInt(impactData.current_rule.short_meals)} →{" "}
-                      <strong style={{ color: THEME.textPrimary }}>
-                        {fmtInt(impactData.recommended.short_meals)}
-                      </strong>
+                      {fmtInt(impactData.recommended.short_meals)}
                     </div>
                   </div>
 
-                  <div className="kpi-card accent-amber">
-                    <div className="kpi-top">
-                      <span className="kpi-label">Total Test Saving</span>
-                      <span className="kpi-badge">CUMULATIVE</span>
+                  <div className="kpi-card">
+                    <div className="kpi-header">
+                      <span className="kpi-label">Total test saving</span>
+                      <span className="kpi-pill">90 days</span>
                     </div>
-                    <div className="kpi-value" style={{ color: THEME.gold }}>
+                    <div className="kpi-number">
                       {fmtCurrency(impactData.cost_saving_total)}
                     </div>
-                    <div className="kpi-sub">
+                    <div className="kpi-meta">
                       Assumptions: Rs {impactData.assumptions.waste_cost_per_meal}/waste · Rs{" "}
                       {impactData.assumptions.shortage_cost_per_meal}/short
                     </div>
                   </div>
                 </div>
 
-                <div className="compare-strip">
-                  <div className="compare-box">
-                    <div className="kpi-label" style={{ marginBottom: 6 }}>
-                      Legacy Canteen Rule
-                    </div>
-                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.25rem", fontWeight: 700, color: THEME.coral }}>
+                <div className="compare-grid">
+                  <div className="compare-card">
+                    <div className="kpi-label" style={{ marginBottom: 4 }}>Current canteen rule</div>
+                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.25rem", fontWeight: 700, color: THEME.terracotta }}>
                       {fmtCurrency(impactData.current_rule.total_cost)}
                     </div>
-                    <div className="kpi-sub" style={{ marginTop: 4 }}>
+                    <div className="kpi-meta" style={{ marginTop: 4 }}>
                       {fmtInt(impactData.current_rule.wasted_meals)} wasted ·{" "}
                       {fmtInt(impactData.current_rule.short_meals)} short
                     </div>
                   </div>
 
-                  <div className="compare-box highlight">
-                    <div className="kpi-label" style={{ marginBottom: 6 }}>
-                      Neural Nexus Newsvendor Policy
+                  <div className="compare-card recommended">
+                    <div className="kpi-label" style={{ marginBottom: 4, color: THEME.forest }}>
+                      Recommended policy
                     </div>
-                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.25rem", fontWeight: 700, color: THEME.emerald }}>
+                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.25rem", fontWeight: 700, color: THEME.forest }}>
                       {fmtCurrency(impactData.recommended.total_cost)}
                     </div>
-                    <div className="kpi-sub" style={{ marginTop: 4 }}>
+                    <div className="kpi-meta" style={{ marginTop: 4 }}>
                       {fmtInt(impactData.recommended.wasted_meals)} wasted ·{" "}
                       {fmtInt(impactData.recommended.short_meals)} short
                     </div>
@@ -872,35 +788,35 @@ export default function App() {
             )}
 
             {metricsData === undefined ? (
-              <div className="empty-state">Loading benchmark metrics...</div>
+              <div className="empty-notice">Loading model metrics...</div>
             ) : metricsData === null ? (
-              <div className="empty-state">Results not generated yet</div>
+              <div className="empty-notice">Results not generated yet</div>
             ) : (
-              <div className="telemetry-two-col">
-                <div className="glass-card">
-                  <div className="panel-header">
+              <div className="two-col">
+                <div className="card">
+                  <div className="card-header">
                     <div>
-                      <h2 className="panel-title">Benchmark Matrix</h2>
-                      <span style={{ fontSize: "0.8rem", color: THEME.textSecondary }}>
-                        {metricsData.test_period.start} → {metricsData.test_period.end} ({metricsData.test_period.days} days)
+                      <h2 className="card-title">Model vs. baseline accuracy</h2>
+                      <span className="card-caption">
+                        {metricsData.test_period.start} to {metricsData.test_period.end} ({metricsData.test_period.days} days)
                       </span>
                     </div>
-                    <span className="panel-tag">
-                      80% Cov: {Number(metricsData.interval_coverage_80).toFixed(1)}%
+                    <span className="kpi-pill green">
+                      80% cov: {Number(metricsData.interval_coverage_80).toFixed(1)}%
                     </span>
                   </div>
 
-                  <table className="nexus-table">
+                  <table className="clean-table">
                     <thead>
                       <tr>
-                        <th>Model</th>
+                        <th>Method</th>
                         <th>MAE (meals)</th>
                         <th>MAPE (%)</th>
                       </tr>
                     </thead>
                     <tbody>
                       {metricsRows.map((row) => (
-                        <tr key={row.key} className={row.key === "lightgbm" ? "highlight-row" : ""}>
+                        <tr key={row.key} className={row.key === "lightgbm" ? "best-row" : ""}>
                           <td>{row.name}</td>
                           <td style={{ fontFamily: "var(--font-mono)" }}>{row.mae.toFixed(2)}</td>
                           <td style={{ fontFamily: "var(--font-mono)" }}>{row.mape.toFixed(2)}%</td>
@@ -910,22 +826,22 @@ export default function App() {
                   </table>
                 </div>
 
-                <div className="glass-card">
-                  <div className="panel-header">
-                    <h2 className="panel-title">Error Reduction (MAE)</h2>
-                    <span className="panel-tag">Lower is better</span>
+                <div className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">MAE comparison</h2>
+                    <span className="card-caption">Lower is better</span>
                   </div>
-                  <ResponsiveContainer width="100%" height={240}>
-                    <BarChart data={metricsRows} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-                      <CartesianGrid stroke="rgba(148,163,184,0.1)" strokeDasharray="3 3" />
-                      <XAxis dataKey="name" stroke={THEME.textMuted} tick={{ fontSize: 12 }} />
-                      <YAxis stroke={THEME.textMuted} tick={{ fontSize: 12 }} />
-                      <Tooltip content={<GlassTooltip />} />
-                      <Bar dataKey="mae" name="MAE (meals)" radius={[10, 10, 0, 0]}>
+                  <ResponsiveContainer width="100%" height={225}>
+                    <BarChart data={metricsRows} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke={THEME.border} vertical={false} />
+                      <XAxis dataKey="name" stroke={THEME.inkMuted} tick={{ fontSize: 12 }} />
+                      <YAxis stroke={THEME.inkMuted} tick={{ fontSize: 12 }} />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Bar dataKey="mae" name="MAE (meals)" radius={[6, 6, 0, 0]}>
                         {metricsRows.map((entry) => (
                           <Cell
                             key={entry.key}
-                            fill={entry.key === "lightgbm" ? THEME.cyan : "rgba(148, 163, 184, 0.35)"}
+                            fill={entry.key === "lightgbm" ? THEME.forest : THEME.stoneBar}
                           />
                         ))}
                       </Bar>
@@ -935,26 +851,26 @@ export default function App() {
               </div>
             )}
 
-            <div className="glass-card">
-              <div className="panel-header" style={{ flexWrap: "wrap" }}>
+            <div className="card">
+              <div className="card-header" style={{ flexWrap: "wrap" }}>
                 <div>
-                  <h2 className="panel-title">90-Day Backtest Trajectory</h2>
-                  <span style={{ fontSize: "0.82rem", color: THEME.textSecondary }}>
-                    Actual meals served vs. LightGBM prediction, 80% interval, and naive baseline
+                  <h2 className="card-title">Forecast vs. actual (test period)</h2>
+                  <span className="card-caption">
+                    Daily meals served compared against LightGBM and the naive baseline
                   </span>
                 </div>
-                <div className="chart-controls">
+                <div className="series-pills">
                   {[
-                    ["band", "80% Band"],
+                    ["band", "80% band"],
                     ["actual", "Actual"],
                     ["lightgbm", "LightGBM"],
                     ["naive_last_week", "Naive"],
-                    ["prep_recommended", "Prep Qty"],
+                    ["prep_recommended", "Prep qty"],
                   ].map(([key, label]) => (
                     <button
                       key={key}
                       type="button"
-                      className={`series-toggle ${seriesVisible[key] ? "active" : ""}`}
+                      className={`series-pill ${seriesVisible[key] ? "active" : ""}`}
                       onClick={() => toggleSeries(key)}
                     >
                       {label}
@@ -964,27 +880,27 @@ export default function App() {
               </div>
 
               {testPredictions === undefined ? (
-                <div className="empty-state">Loading backtest trajectory...</div>
+                <div className="empty-notice">Loading test predictions...</div>
               ) : testPredictions === null ? (
-                <div className="empty-state">Results not generated yet</div>
+                <div className="empty-notice">Results not generated yet</div>
               ) : (
-                <ResponsiveContainer width="100%" height={360}>
+                <ResponsiveContainer width="100%" height={340}>
                   <ComposedChart
                     data={predictionSeries}
-                    margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
+                    margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
                   >
-                    <CartesianGrid stroke="rgba(148,163,184,0.1)" strokeDasharray="3 3" />
-                    <XAxis dataKey="date" stroke={THEME.textMuted} tick={{ fontSize: 11 }} minTickGap={26} />
-                    <YAxis stroke={THEME.textMuted} tick={{ fontSize: 11 }} />
-                    <Tooltip content={<GlassTooltip />} />
+                    <CartesianGrid stroke={THEME.border} vertical={false} />
+                    <XAxis dataKey="date" stroke={THEME.inkMuted} tick={{ fontSize: 11 }} minTickGap={26} />
+                    <YAxis stroke={THEME.inkMuted} tick={{ fontSize: 11 }} />
+                    <Tooltip content={<ChartTooltip />} />
                     <Legend />
                     {seriesVisible.band && (
                       <Area
                         type="monotone"
                         dataKey="band"
-                        name="80% Confidence Band"
-                        fill={THEME.indigo}
-                        fillOpacity={0.18}
+                        name="80% range"
+                        fill={THEME.forest}
+                        fillOpacity={0.1}
                         stroke="none"
                       />
                     )}
@@ -992,9 +908,9 @@ export default function App() {
                       <Line
                         type="monotone"
                         dataKey="actual"
-                        name="Actual Served"
-                        stroke={THEME.textPrimary}
-                        strokeWidth={2.2}
+                        name="Actual served"
+                        stroke={THEME.ink}
+                        strokeWidth={2}
                         dot={false}
                       />
                     )}
@@ -1002,9 +918,9 @@ export default function App() {
                       <Line
                         type="monotone"
                         dataKey="lightgbm"
-                        name="LightGBM Forecast"
-                        stroke={THEME.cyan}
-                        strokeWidth={2.5}
+                        name="LightGBM forecast"
+                        stroke={THEME.forest}
+                        strokeWidth={2.2}
                         dot={false}
                       />
                     )}
@@ -1012,8 +928,8 @@ export default function App() {
                       <Line
                         type="monotone"
                         dataKey="naive_last_week"
-                        name="Naive Last Week"
-                        stroke={THEME.amber}
+                        name="Naive last week"
+                        stroke={THEME.terracotta}
                         strokeWidth={1.6}
                         strokeDasharray="4 4"
                         dot={false}
@@ -1023,9 +939,9 @@ export default function App() {
                       <Line
                         type="monotone"
                         dataKey="prep_recommended"
-                        name="Recommended Prep"
-                        stroke={THEME.emerald}
-                        strokeWidth={2}
+                        name="Recommended prep"
+                        stroke={THEME.inkMuted}
+                        strokeWidth={1.8}
                         dot={false}
                       />
                     )}
