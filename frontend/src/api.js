@@ -72,3 +72,7 @@ export function fetchImpact() {
 export function fetchTestPredictions() {
   return requestOptionalJson("/api/test-predictions");
 }
+
+export function fetchHistory(days = 30) {
+  return requestOptionalJson(`/api/history?days=${days}`);
+}
