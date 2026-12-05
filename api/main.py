@@ -18,7 +18,10 @@ from api.schemas import (  # noqa: E402
     MetaResponse,
     RecommendRequest,
     RecommendResponse,
+    StaffSheetRequest,
+    StaffSheetResponse,
 )
+from api.staff_sheet import staff_sheet as build_staff_sheet  # noqa: E402
 from api.stub_recommend import (  # noqa: E402
     get_meta as stub_get_meta,
     recommend as stub_recommend,
@@ -81,6 +84,14 @@ def meta():
 def recommend(payload: RecommendRequest):
     try:
         return _recommend_fn(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/staff-sheet", response_model=StaffSheetResponse)
+def staff_sheet(payload: StaffSheetRequest):
+    try:
+        return build_staff_sheet(payload.prep_quantity, payload.menu_type)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

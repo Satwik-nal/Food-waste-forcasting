@@ -213,6 +213,88 @@ body {
   margin-bottom: 16px;
 }
 
+.section-heading {
+  margin: 20px 0 12px 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--hunter);
+}
+
+.assumptions-note {
+  background-color: var(--cream-secondary);
+  color: var(--hunter);
+  border-left: 6px solid var(--pumpkin);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: var(--cream);
+  color: var(--hunter);
+  margin-bottom: 20px;
+  border: 2px solid var(--hunter);
+  font-size: 1.12rem;
+}
+
+.data-table thead tr {
+  background-color: var(--hunter);
+  color: var(--cream);
+}
+
+.data-table th,
+.data-table td {
+  text-align: left;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--hunter);
+}
+
+.data-table tbody tr:nth-child(even) {
+  background-color: var(--cream-secondary);
+}
+
+.whatsapp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.whatsapp-code {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--hunter);
+  background-color: var(--cream-secondary);
+  color: var(--hunter);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.chart-card {
+  background-color: var(--cream-secondary);
+  border: 1px solid var(--hunter);
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+}
+
+.info-box {
+  background-color: var(--cream-secondary);
+  color: var(--hunter);
+  border-left: 6px solid var(--pumpkin);
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+
 @media (max-width: 780px) {
   .app-layout {
     flex-direction: column;

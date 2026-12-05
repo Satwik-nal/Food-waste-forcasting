@@ -37,3 +37,19 @@ class MetaResponse(BaseModel):
     menu_types: list[str]
     model_trained_until: str
     lightgbm_version: str
+
+
+class StaffSheetRequest(BaseModel):
+    prep_quantity: int = Field(..., ge=0)
+    menu_type: MenuType
+
+
+class StaffSheetItem(BaseModel):
+    ingredient: str
+    kg: float
+
+
+class StaffSheetResponse(BaseModel):
+    items: list[StaffSheetItem]
+    plain_text: str
+    assumptions_note: str
