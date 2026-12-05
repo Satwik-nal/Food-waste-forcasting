@@ -1,0 +1,19 @@
+# Python 3.11.x. Shared by ML (src/) and backend (api/). Do not upgrade during the hackathon.
+# Frontend dependencies are pinned separately in frontend/package.json (see ARCHITECTURE.md).
+
+# ML
+numpy==2.2.6
+pandas==2.2.3
+scipy==1.15.3
+scikit-learn==1.6.1
+lightgbm==4.6.0
+matplotlib==3.10.3
+
+# Backend
+fastapi==0.115.12
+pydantic==2.11.5
+uvicorn[standard]==0.34.3
+
+# Tests
+httpx==0.28.1
+pytest==8.3.5
