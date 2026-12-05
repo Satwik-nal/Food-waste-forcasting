@@ -4,16 +4,16 @@
     "shortage_cost_per_meal": 60
   },
   "current_rule": {
-    "wasted_meals": 4421,
-    "short_meals": 1078,
-    "total_cost": 241520.0
+    "wasted_meals": 41325,
+    "short_meals": 16924,
+    "total_cost": 2668440.0
   },
   "recommended": {
-    "wasted_meals": 1446,
-    "short_meals": 618,
-    "total_cost": 94920.0
+    "wasted_meals": 25101,
+    "short_meals": 4619,
+    "total_cost": 1281180.0
   },
-  "waste_reduction_pct": 67.3,
-  "cost_saving_total": 146600.0,
-  "cost_saving_per_day": 1628.9
+  "waste_reduction_pct": 39.3,
+  "cost_saving_total": 1387260.0,
+  "cost_saving_per_day": 15414.0
 }

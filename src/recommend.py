@@ -1,184 +1,190 @@
-from datetime import datetime, timedelta
+"""Inference and Newsvendor prep-quantity recommendation for the FastAPI backend."""
+
+from datetime import datetime
+from functools import lru_cache
 import json
-import math
-import lightgbm
+
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-import src.config as config
-from src.features import TARGET, build_features
+from src.config import (
+    DATA_PATH,
+    MENU_TYPES,
+    META_PATH,
+    MODEL_PATH,
+    RESIDUALS_PATH,
+    SHORTAGE_COST_PER_MEAL,
+    WASTE_COST_PER_MEAL,
+)
+from src.features import FEATURE_COLS, TARGET, build_features, encode_menu_type
 
-_CACHE: dict | None = None
-
-
-def _get_cache() -> dict:
-    global _CACHE
-    if _CACHE is None:
-        history = pd.read_csv(config.DATA_PATH).sort_values("date").reset_index(drop=True)
-        booster = lightgbm.Booster(model_file=str(config.MODEL_PATH))
-        with open(config.RESIDUALS_PATH, "r", encoding="utf-8") as f:
-            residuals = np.asarray(json.load(f)["residuals"], dtype=float)
-        with open(config.META_PATH, "r", encoding="utf-8") as f:
-            meta = json.load(f)
-        _CACHE = {
-            "history": history,
-            "booster": booster,
-            "residuals": residuals,
-            "meta": meta,
-        }
-    return _CACHE
+CRITICAL_RATIO = SHORTAGE_COST_PER_MEAL / (SHORTAGE_COST_PER_MEAL + WASTE_COST_PER_MEAL)
 
 
-def newsvendor_quantity(forecast: float, residuals) -> int:
-    critical_ratio = config.SHORTAGE_COST_PER_MEAL / (
-        config.SHORTAGE_COST_PER_MEAL + config.WASTE_COST_PER_MEAL
-    )
-    q = float(forecast) + float(np.quantile(residuals, critical_ratio))
-    return int(round(max(q, 0.0)))
+@lru_cache(maxsize=1)
+def _load_artifacts():
+    """Load LightGBM booster, validation residuals, metadata, and daily history once."""
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(f"Model file not found: {MODEL_PATH}")
+    if not RESIDUALS_PATH.exists():
+        raise FileNotFoundError(f"Residuals file not found: {RESIDUALS_PATH}")
+    if not META_PATH.exists():
+        raise FileNotFoundError(f"Metadata file not found: {META_PATH}")
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(f"Data file not found: {DATA_PATH}")
+
+    booster = lgb.Booster(model_file=str(MODEL_PATH))
+    with RESIDUALS_PATH.open("r", encoding="utf-8") as fh:
+        residuals = np.asarray(json.load(fh)["residuals"], dtype=float)
+    with META_PATH.open("r", encoding="utf-8") as fh:
+        meta = json.load(fh)
+    history_df = pd.read_csv(DATA_PATH).sort_values("date").reset_index(drop=True)
+    return booster, residuals, meta, history_df
 
 
-def expected_cost(q: float, forecast: float, residuals) -> float:
-    demand_samples = float(forecast) + np.asarray(residuals, dtype=float)
-    waste = np.maximum(float(q) - demand_samples, 0.0)
-    shortage = np.maximum(demand_samples - float(q), 0.0)
-    cost = config.WASTE_COST_PER_MEAL * waste + config.SHORTAGE_COST_PER_MEAL * shortage
-    return float(np.mean(cost))
+def compute_recommendation_metrics(
+    forecast: float, baseline_forecast: float, residuals: np.ndarray
+) -> dict:
+    """Compute interval bounds, Newsvendor prep quantity, expected waste and saving."""
+    q10, q90, q_crit = np.quantile(residuals, [0.10, 0.90, CRITICAL_RATIO])
+    low = max(float(forecast + q10), 0.0)
+    high = max(float(forecast + q90), low)
+    prep_quantity = int(round(max(float(forecast + q_crit), 0.0)))
 
+    simulated_demand = np.maximum(forecast + residuals, 0.0)
+    expected_waste = float(np.mean(np.maximum(prep_quantity - simulated_demand, 0.0)))
 
-def get_meta() -> dict:
-    cache = _get_cache()
-    history = cache["history"]
-    meta = cache["meta"]
+    def _expected_cost(qty: int) -> float:
+        waste = np.maximum(qty - simulated_demand, 0.0)
+        shortage = np.maximum(simulated_demand - qty, 0.0)
+        return float(np.mean(WASTE_COST_PER_MEAL * waste + SHORTAGE_COST_PER_MEAL * shortage))
+
+    baseline_prep = int(round(baseline_forecast))
+    expected_saving = float(_expected_cost(baseline_prep) - _expected_cost(prep_quantity))
+
     return {
-        "last_history_date": str(history["date"].iloc[-1]),
-        "menu_types": [str(m) for m in meta["menu_types"]],
-        "model_trained_until": str(meta["val_end"]),
-        "lightgbm_version": str(meta["lightgbm_version"]),
+        "forecast": round(float(forecast), 1),
+        "low": round(low, 1),
+        "high": round(high, 1),
+        "baseline_forecast": round(float(baseline_forecast), 1),
+        "prep_quantity": int(prep_quantity),
+        "expected_waste": round(expected_waste, 1),
+        "expected_saving": round(expected_saving, 1),
     }
 
 
-def recommend(context: dict) -> dict:
-    date_str = context.get("date")
-    if not isinstance(date_str, str):
-        raise ValueError(f"Invalid date '{date_str}'; expected YYYY-MM-DD.")
+def _build_context_features(
+    context: dict, history_df: pd.DataFrame, feature_cols: list[str]
+) -> tuple[pd.DataFrame, float]:
+    """Construct single-row feature DataFrame from strictly prior history."""
+    date_str = context.get("date", "")
     try:
-        target_dt = datetime.strptime(date_str, "%Y-%m-%d").date()
-    except ValueError as exc:
+        target_dt = datetime.strptime(date_str, "%Y-%m-%d")
+    except (TypeError, ValueError) as exc:
         raise ValueError(f"Invalid date '{date_str}'; expected YYYY-MM-DD.") from exc
 
     menu_type = context.get("menu_type")
-    if menu_type not in config.MENU_TYPES:
-        raise ValueError(f"Unknown menu_type '{menu_type}'; expected one of {config.MENU_TYPES}.")
-
-    flags = {}
-    for key in ("is_holiday", "is_exam_week", "is_event"):
-        val = context.get(key)
-        if isinstance(val, bool) or not isinstance(val, (int, np.integer)) or int(val) not in (0, 1):
-            raise ValueError(f"Invalid {key} '{val}'; expected 0 or 1.")
-        flags[key] = int(val)
+    if menu_type not in MENU_TYPES:
+        raise ValueError(f"Unknown menu_type '{menu_type}'; expected one of {MENU_TYPES}.")
 
     try:
+        is_holiday = int(context["is_holiday"])
+        is_exam_week = int(context["is_exam_week"])
+        is_event = int(context["is_event"])
         temp_c = float(context["temp_c"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("Invalid or missing temp_c; expected float.") from exc
-    if not math.isfinite(temp_c):
-        raise ValueError("Invalid temp_c; must be finite.")
-
-    try:
         rain_mm = float(context["rain_mm"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("Invalid or missing rain_mm; expected float >= 0.") from exc
-    if not math.isfinite(rain_mm) or rain_mm < 0.0:
-        raise ValueError("Invalid rain_mm; must be >= 0.")
+        raise ValueError(f"Invalid context payload: {exc}") from exc
 
-    cache = _get_cache()
-    history = cache["history"]
-    booster = cache["booster"]
-    residuals = cache["residuals"]
-    meta = cache["meta"]
+    if is_holiday not in (0, 1) or is_exam_week not in (0, 1) or is_event not in (0, 1):
+        raise ValueError("is_holiday, is_exam_week, and is_event must be 0 or 1.")
+    if rain_mm < 0:
+        raise ValueError("rain_mm must be >= 0.")
 
-    second_date = datetime.strptime(str(history["date"].iloc[1]), "%Y-%m-%d").date()
-    if target_dt < second_date:
-        raise ValueError(f"Date '{date_str}' is before the second row of history ({second_date}).")
+    hist = history_df[history_df["date"] < date_str].copy()
+    if len(hist) < 7:
+        raise ValueError(
+            f"Not enough historical days before {date_str} (need at least 7, found {len(hist)})."
+        )
 
-    last_history_str = str(history["date"].iloc[-1])
-    last_history_dt = datetime.strptime(last_history_str, "%Y-%m-%d").date()
-    warning = None
+    last_hist_dt = datetime.strptime(str(hist["date"].iloc[-1]), "%Y-%m-%d")
+    gap_days = (target_dt - last_hist_dt).days
 
-    target_row = {
-        "date": date_str,
-        TARGET: np.nan,
+    if gap_days == 1:
+        target_row = pd.DataFrame(
+            [
+                {
+                    "date": date_str,
+                    TARGET: np.nan,
+                    "meals_prepared": 0,
+                    "weekday": target_dt.weekday(),
+                    "is_holiday": is_holiday,
+                    "is_exam_week": is_exam_week,
+                    "is_event": is_event,
+                    "menu_type": menu_type,
+                    "temp_c": temp_c,
+                    "rain_mm": rain_mm,
+                }
+            ]
+        )
+        combined = pd.concat([hist.tail(14), target_row], ignore_index=True)
+        featured = build_features(combined).iloc[[-1]]
+        X = featured[feature_cols]
+        baseline_forecast = float(X["lag_7"].iloc[0])
+        return X, baseline_forecast
+
+    # When predicting more than 1 day past last history, use latest available proxies.
+    same_weekday = hist[hist["weekday"] == target_dt.weekday()]
+    lag_7_val = (
+        float(same_weekday[TARGET].iloc[-1])
+        if not same_weekday.empty
+        else float(hist[TARGET].iloc[-7])
+    )
+    row = {
+        "lag_1": float(hist[TARGET].iloc[-1]),
+        "lag_7": lag_7_val,
+        "roll_mean_7": float(hist[TARGET].tail(7).mean()),
         "weekday": target_dt.weekday(),
-        "is_holiday": flags["is_holiday"],
-        "is_exam_week": flags["is_exam_week"],
-        "is_event": flags["is_event"],
-        "menu_type": menu_type,
+        "month": target_dt.month,
+        "is_holiday": is_holiday,
+        "is_exam_week": is_exam_week,
+        "is_event": is_event,
+        "menu_type": encode_menu_type(menu_type),
         "temp_c": temp_c,
         "rain_mm": rain_mm,
     }
+    X = pd.DataFrame([row])[feature_cols]
+    return X, lag_7_val
 
-    if target_dt <= last_history_dt + timedelta(days=1):
-        prior = history[history["date"] < date_str]
-        if len(prior) >= 7:
-            combined = pd.concat([prior.tail(7), pd.DataFrame([target_row])], ignore_index=True)
-            feature_df = build_features(combined)
-        else:
-            last_val = float(prior[TARGET].iloc[-1])
-            row_dict = {
-                **target_row,
-                "lag_1": last_val,
-                "lag_7": last_val,
-                "roll_mean_7": float(prior[TARGET].mean()),
-                "month": target_dt.month,
-                "menu_type": config.MENU_TYPES.index(menu_type),
-            }
-            feature_df = pd.DataFrame([row_dict])
-    else:
-        warning = f"Forecast is based on data up to {last_history_str}."
-        lag_7_date = (target_dt - timedelta(days=7)).isoformat()
-        exact_lag7 = history.loc[history["date"] == lag_7_date, TARGET]
-        if not exact_lag7.empty:
-            lag_7_val = float(exact_lag7.iloc[0])
-        else:
-            weekday_matches = history.loc[history["weekday"] == target_dt.weekday(), TARGET]
-            lag_7_val = float(weekday_matches.iloc[-1]) if not weekday_matches.empty else float(history[TARGET].iloc[-1])
 
-        row_dict = {
-            **target_row,
-            "lag_1": float(history[TARGET].iloc[-1]),
-            "lag_7": lag_7_val,
-            "roll_mean_7": float(history[TARGET].tail(7).mean()),
-            "month": target_dt.month,
-            "menu_type": config.MENU_TYPES.index(menu_type),
-        }
-        feature_df = pd.DataFrame([row_dict])
+def recommend(context: dict) -> dict:
+    """Predict next-day demand and return prep recommendation matching API contract."""
+    booster, residuals, meta, history_df = _load_artifacts()
+    feature_cols = meta.get("feature_cols", FEATURE_COLS)
 
-    X = feature_df[meta["feature_cols"]]
-    forecast = max(float(booster.predict(X)[0]), 0.0)
-    low = max(float(forecast + np.quantile(residuals, 0.1)), 0.0)
-    high = max(float(forecast + np.quantile(residuals, 0.9)), 0.0)
+    X, baseline_forecast = _build_context_features(context, history_df, feature_cols)
+    forecast = float(booster.predict(X)[0])
 
-    baseline_date = (target_dt - timedelta(days=7)).isoformat()
-    baseline_match = history.loc[history["date"] == baseline_date, TARGET]
-    if not baseline_match.empty:
-        baseline_forecast = float(baseline_match.iloc[0])
-    else:
-        baseline_forecast = float(history[TARGET].tail(7).mean())
+    result = compute_recommendation_metrics(forecast, baseline_forecast, residuals)
 
-    prep_quantity = newsvendor_quantity(forecast, residuals)
-    expected_waste = float(np.mean(np.maximum(prep_quantity - (forecast + residuals), 0.0)))
-    expected_saving = float(
-        expected_cost(round(baseline_forecast), forecast, residuals)
-        - expected_cost(prep_quantity, forecast, residuals)
-    )
+    warnings = []
+    if int(context["is_holiday"]) == 1:
+        warnings.append("Holiday flagged: expect substantially lower campus footfall.")
+    if int(context["is_event"]) == 1:
+        warnings.append("Campus event flagged: expect elevated demand and variance.")
+    if float(context["rain_mm"]) >= 20.0:
+        warnings.append("Heavy rainfall (>=20 mm) may reduce canteen walk-ins.")
+    result["warning"] = " ".join(warnings) if warnings else None
+    return result
 
+
+def get_meta() -> dict:
+    """Return model and dataset metadata matching /api/meta contract."""
+    _, _, meta, history_df = _load_artifacts()
     return {
-        "forecast": float(forecast),
-        "low": float(low),
-        "high": float(high),
-        "baseline_forecast": float(baseline_forecast),
-        "prep_quantity": int(prep_quantity),
-        "expected_waste": float(expected_waste),
-        "expected_saving": float(expected_saving),
-        "warning": warning,
+        "last_history_date": str(history_df["date"].max()),
+        "menu_types": list(meta.get("menu_types", MENU_TYPES)),
+        "model_trained_until": str(meta["train_end"]),
+        "lightgbm_version": str(meta["lightgbm_version"]),
     }

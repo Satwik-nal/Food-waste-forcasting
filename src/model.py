@@ -1,73 +1,89 @@
+"""Train LightGBM demand forecaster on chronological split and save artifacts."""
+
 from datetime import datetime, timezone
 import json
-import lightgbm
+
+import lightgbm as lgb
+import numpy as np
 import pandas as pd
 
-from src.baselines import mae, mape, moving_avg_7, naive_last_week
-from src.config import DATA_PATH, MENU_TYPES, META_PATH, MODEL_PATH, RESIDUALS_PATH
+from src.config import (
+    DATA_PATH,
+    MENU_TYPES,
+    META_PATH,
+    MODEL_PATH,
+    RESIDUALS_PATH,
+)
 from src.features import FEATURE_COLS, TARGET, build_features, time_split
 
+SEED = 42
 
-def main() -> None:
-    raw = pd.read_csv(DATA_PATH)
-    feat = build_features(raw)
-    train, val, test = time_split(feat)
 
-    model = lightgbm.LGBMRegressor(
-        n_estimators=300,
+def train_and_save() -> dict:
+    """Train LightGBM on train split, compute val residuals, and write artifacts."""
+    df = pd.read_csv(DATA_PATH)
+    featured = build_features(df)
+    train_df, val_df, test_df = time_split(featured, val_days=60, test_days=90)
+
+    train_clean = train_df.dropna(subset=FEATURE_COLS + [TARGET]).reset_index(drop=True)
+    val_clean = val_df.dropna(subset=FEATURE_COLS + [TARGET]).reset_index(drop=True)
+
+    X_train = train_clean[FEATURE_COLS]
+    y_train = train_clean[TARGET].to_numpy(dtype=float)
+    X_val = val_clean[FEATURE_COLS]
+    y_val = val_clean[TARGET].to_numpy(dtype=float)
+
+    model = lgb.LGBMRegressor(
+        objective="regression",
+        n_estimators=500,
         learning_rate=0.05,
-        num_leaves=15,
-        min_child_samples=10,
-        random_state=42,
+        num_leaves=31,
+        min_child_samples=15,
+        subsample=0.9,
+        subsample_freq=1,
+        colsample_bytree=0.9,
+        random_state=SEED,
         verbose=-1,
     )
-    model.fit(train[FEATURE_COLS], train[TARGET])
+    model.fit(
+        X_train,
+        y_train,
+        eval_set=[(X_val, y_val)],
+        eval_metric="l1",
+        callbacks=[lgb.early_stopping(stopping_rounds=30, verbose=False)],
+    )
 
-    val_pred = model.predict(val[FEATURE_COLS])
-    residuals = [float(x) for x in (val[TARGET].to_numpy() - val_pred)]
+    val_preds = model.predict(X_val)
+    residuals = [float(r) for r in (y_val - val_preds)]
 
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     model.booster_.save_model(str(MODEL_PATH))
 
-    with open(RESIDUALS_PATH, "w", encoding="utf-8") as f:
-        json.dump({"residuals": residuals}, f, indent=2)
+    with RESIDUALS_PATH.open("w", encoding="utf-8") as fh:
+        json.dump({"residuals": residuals}, fh, indent=2)
 
     meta = {
-        "feature_cols": FEATURE_COLS,
-        "menu_types": MENU_TYPES,
-        "train_end": str(train["date"].max()),
-        "val_end": str(val["date"].max()),
-        "lightgbm_version": lightgbm.__version__,
+        "feature_cols": list(FEATURE_COLS),
+        "menu_types": list(MENU_TYPES),
+        "train_end": str(train_clean["date"].max()),
+        "val_end": str(val_clean["date"].max()),
+        "test_start": str(test_df["date"].min()),
+        "test_end": str(test_df["date"].max()),
+        "lightgbm_version": str(lgb.__version__),
         "trained_at": datetime.now(timezone.utc).isoformat(),
     }
-    with open(META_PATH, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
+    with META_PATH.open("w", encoding="utf-8") as fh:
+        json.dump(meta, fh, indent=2)
 
-    y_test = test[TARGET]
-    results = [
-        ("naive_last_week", naive_last_week(feat).loc[test.index]),
-        ("moving_avg_7", moving_avg_7(feat).loc[test.index]),
-        ("lightgbm", model.predict(test[FEATURE_COLS])),
-    ]
+    val_mae = float(np.mean(np.abs(np.asarray(residuals))))
+    print(f"Saved model to {MODEL_PATH} (best_iteration={model.best_iteration_})")
+    print(f"Saved {len(residuals)} validation residuals to {RESIDUALS_PATH} (val MAE={val_mae:.2f})")
+    print(f"Saved metadata to {META_PATH}")
+    return meta
 
-    print(f"Test evaluation ({test['date'].min()} to {test['date'].max()}, n={len(test)}):")
-    print(f"{'Model':<18} {'MAE':>8} {'MAPE (%)':>10}")
-    print("-" * 38)
-    scores = {}
-    for name, pred in results:
-        m_mae = mae(y_test, pred)
-        m_mape = mape(y_test, pred)
-        scores[name] = (m_mae, m_mape)
-        print(f"{name:<18} {m_mae:>8.2f} {m_mape:>10.2f}")
 
-    best_base_mae = min(scores["naive_last_week"][0], scores["moving_avg_7"][0])
-    best_base_mape = min(scores["naive_last_week"][1], scores["moving_avg_7"][1])
-    if scores["lightgbm"][0] >= best_base_mae or scores["lightgbm"][1] >= best_base_mape:
-        print(
-            "\nNote: LightGBM did not beat both baselines on MAE and MAPE. "
-            "Likely causes: high synthetic demand noise (~5%), sparse event/holiday counts in train, "
-            "or tree splits underfitting smooth weather/lag relationships."
-        )
+def main() -> None:
+    train_and_save()
 
 
 if __name__ == "__main__":

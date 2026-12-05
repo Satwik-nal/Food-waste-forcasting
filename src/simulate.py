@@ -1,83 +1,89 @@
+"""Simulate waste and shortage cost impact on the held-out test split."""
+
 import json
+
 import numpy as np
+import pandas as pd
 
-from src.config import RESULTS_DIR, SHORTAGE_COST_PER_MEAL, WASTE_COST_PER_MEAL
-from src.features import TARGET, build_features, time_split
-from src.recommend import _get_cache, newsvendor_quantity
+from src.baselines import naive_last_week
+from src.config import (
+    DATA_PATH,
+    RESULTS_DIR,
+    SHORTAGE_COST_PER_MEAL,
+    WASTE_COST_PER_MEAL,
+)
+from src.features import FEATURE_COLS, TARGET, build_features, time_split
+from src.recommend import _load_artifacts, compute_recommendation_metrics
 
 
-def _summarize_plan(prepared: np.ndarray, served: np.ndarray) -> dict:
-    wasted = int(np.sum(np.maximum(prepared - served, 0)))
-    short = int(np.sum(np.maximum(served - prepared, 0)))
-    total_cost = round(float(WASTE_COST_PER_MEAL * wasted + SHORTAGE_COST_PER_MEAL * short), 1)
+def _summarize_rule(actual: np.ndarray, prepared: np.ndarray) -> dict:
+    wasted = int(np.sum(np.maximum(prepared - actual, 0)))
+    short = int(np.sum(np.maximum(actual - prepared, 0)))
+    total_cost = float(wasted * WASTE_COST_PER_MEAL + short * SHORTAGE_COST_PER_MEAL)
     return {
         "wasted_meals": wasted,
         "short_meals": short,
-        "total_cost": total_cost,
+        "total_cost": round(total_cost, 1),
     }
 
 
-def main() -> None:
-    cache = _get_cache()
-    raw = cache["history"]
-    booster = cache["booster"]
-    residuals = cache["residuals"]
-    meta = cache["meta"]
+def simulate() -> dict:
+    """Compare current canteen rule vs Newsvendor recommendation on test split."""
+    booster, residuals, meta, _ = _load_artifacts()
+    feature_cols = meta.get("feature_cols", FEATURE_COLS)
 
-    feat = build_features(raw)
-    _, _, test = time_split(feat)
+    df = pd.read_csv(DATA_PATH)
+    featured = build_features(df)
+    _, _, test_df = time_split(featured, val_days=60, test_days=90)
 
-    served = test[TARGET].to_numpy(dtype=int)
-    prepared_current = test["meals_prepared"].to_numpy(dtype=int)
-    forecasts = np.maximum(booster.predict(test[meta["feature_cols"]]), 0.0)
-    prep_recommended = np.array(
-        [newsvendor_quantity(float(f), residuals) for f in forecasts],
+    actual = test_df[TARGET].to_numpy(dtype=int)
+    prepared_current = test_df["meals_prepared"].to_numpy(dtype=int)
+    y_lgbm = booster.predict(test_df[feature_cols])
+    y_naive = naive_last_week(test_df)
+
+    prepared_rec = np.array(
+        [
+            compute_recommendation_metrics(float(pred), float(base), residuals)["prep_quantity"]
+            for pred, base in zip(y_lgbm, y_naive)
+        ],
         dtype=int,
     )
 
-    current_rule = _summarize_plan(prepared_current, served)
-    recommended = _summarize_plan(prep_recommended, served)
+    current_stats = _summarize_rule(actual, prepared_current)
+    rec_stats = _summarize_rule(actual, prepared_rec)
 
-    if current_rule["wasted_meals"] > 0:
-        waste_reduction_pct = round(
-            float((current_rule["wasted_meals"] - recommended["wasted_meals"]) / current_rule["wasted_meals"] * 100.0),
-            1,
-        )
-    else:
-        waste_reduction_pct = 0.0
-
-    cost_saving_total = round(float(current_rule["total_cost"] - recommended["total_cost"]), 1)
-    cost_saving_per_day = round(float(cost_saving_total / len(test)), 1)
+    current_waste = current_stats["wasted_meals"]
+    waste_reduction_pct = (
+        round(((current_waste - rec_stats["wasted_meals"]) / current_waste) * 100.0, 1)
+        if current_waste > 0
+        else 0.0
+    )
+    cost_saving_total = round(current_stats["total_cost"] - rec_stats["total_cost"], 1)
+    cost_saving_per_day = round(cost_saving_total / len(test_df), 1)
 
     impact = {
         "assumptions": {
             "waste_cost_per_meal": int(WASTE_COST_PER_MEAL),
             "shortage_cost_per_meal": int(SHORTAGE_COST_PER_MEAL),
         },
-        "current_rule": current_rule,
-        "recommended": recommended,
-        "waste_reduction_pct": waste_reduction_pct,
-        "cost_saving_total": cost_saving_total,
-        "cost_saving_per_day": cost_saving_per_day,
+        "current_rule": current_stats,
+        "recommended": rec_stats,
+        "waste_reduction_pct": float(waste_reduction_pct),
+        "cost_saving_total": float(cost_saving_total),
+        "cost_saving_per_day": float(cost_saving_per_day),
     }
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(RESULTS_DIR / "impact.json", "w", encoding="utf-8") as f:
-        json.dump(impact, f, indent=2)
+    with (RESULTS_DIR / "impact.json").open("w", encoding="utf-8") as fh:
+        json.dump(impact, fh, indent=2)
 
-    print(
-        f"Cost assumptions: waste={WASTE_COST_PER_MEAL} Rs/meal, "
-        f"shortage={SHORTAGE_COST_PER_MEAL} Rs/meal"
-    )
-    print(f"Current rule ({len(test)} days): {current_rule}")
-    print(f"Recommended  ({len(test)} days): {recommended}")
-    print(
-        f"Waste reduction: {waste_reduction_pct:.1f}% | "
-        f"Cost saving total: Rs {cost_saving_total:.1f} | "
-        f"Per day: Rs {cost_saving_per_day:.1f}"
-    )
-    if waste_reduction_pct < 0 or cost_saving_total < 0:
-        print("WARNING: Recommended plan resulted in negative waste reduction or negative cost saving.")
+    print(f"Written {RESULTS_DIR / 'impact.json'}")
+    print(json.dumps(impact, indent=2))
+    return impact
+
+
+def main() -> None:
+    simulate()
 
 
 if __name__ == "__main__":
