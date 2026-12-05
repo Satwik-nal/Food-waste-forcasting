@@ -11,3 +11,8 @@ frontend/node_modules/
 
 # OS
 .DS_Store
+data/raw/train.csv
+data/raw/test.csv
+data/raw/meal_info.csv
+data/raw/fulfilment_center_info.csv
+data/raw/sample_submission.csv
