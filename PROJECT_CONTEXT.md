@@ -171,3 +171,10 @@ MAPE is a percentage (e.g. 7.4 means 7.4%).
 - Every dataset, library and AI tool goes in DISCLOSURES.md.
 - Small commits; each person edits only their own files. Contract changes are announced in the team chat first.
 - Do not upgrade any pinned version during the hackathon.
+
+## UI theme (Frontend owns; all UI colours come from this palette only)
+- Cream `#E2DACB` (background) | Hunter Green `#44543C` (text, cards) | Burnt Orange `#BF5617` (primary accent)
+- Pumpkin Orange `#E57928` (decorative only, never text) | Earth Yellow `#E9AB5C` (highlights, numbers on green)
+- Secondary background: `#EFE9DD` (a lightened Cream tint).
+- Do NOT use Cinnamon Brown (`#804527`) or any other brown/colour anywhere.
+- Theme tokens live in `frontend/src/App.css` (CSS variables) and `frontend/src/theme.js` (for Recharts charts).

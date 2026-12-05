@@ -1,0 +1,47 @@
+/* All UI colours come strictly from this palette.
+   Do NOT use Cinnamon Brown (#804527) or any other brown/colour anywhere. */
+:root {
+  --bg-primary: #E2DACB;     /* Cream */
+  --bg-secondary: #EFE9DD;   /* Lightened Cream tint */
+  --hunter-green: #44543C;   /* Text, cards */
+  --burnt-orange: #BF5617;   /* Primary accent */
+  --pumpkin-orange: #E57928; /* Decorative only, never text */
+  --earth-yellow: #E9AB5C;   /* Highlights, numbers on green */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-primary);
+  color: var(--hunter-green);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.card-surface {
+  background-color: var(--bg-secondary);
+  color: var(--hunter-green);
+  border: 1px solid var(--hunter-green);
+}
+
+.card-green {
+  background-color: var(--hunter-green);
+  color: var(--bg-secondary);
+}
+
+.card-green .metric-value {
+  color: var(--earth-yellow);
+}
+
+.btn-primary {
+  background-color: var(--burnt-orange);
+  color: var(--bg-secondary);
+  border: none;
+  cursor: pointer;
+}
+
+.accent-bar {
+  background-color: var(--pumpkin-orange);
+}
