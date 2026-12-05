@@ -87,6 +87,27 @@ function fmtCurrency(value, signed = false) {
   return `Rs ${absFormatted}`;
 }
 
+function RasoiLogo() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 13.5C4 17.5 7.6 20 12 20C16.4 20 20 17.5 20 13.5H4Z"
+        stroke="#ffffff"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5 10.5L9.2 7.5L13.2 9.8L19 5"
+        stroke="#ffffff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="19" cy="5" r="1.5" fill="#ffffff" />
+    </svg>
+  );
+}
+
 function SwitchItem({ label, checked, onChange }) {
   return (
     <div
@@ -313,9 +334,11 @@ export default function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark">NN</div>
+            <div className="brand-mark">
+              <RasoiLogo />
+            </div>
             <div>
-              <div className="brand-name">Neural Nexus</div>
+              <div className="brand-name">Rasoi Forecast</div>
               <div className="brand-sub">Canteen Food Waste Forecasting</div>
             </div>
           </div>
