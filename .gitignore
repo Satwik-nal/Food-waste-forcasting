@@ -1,0 +1,13 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Frontend dependencies
+frontend/node_modules/
+
+# OS
+.DS_Store
