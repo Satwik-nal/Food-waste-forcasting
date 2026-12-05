@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -46,25 +46,6 @@ const MODEL_LABELS = {
   moving_avg_7: "7-day moving avg",
   lightgbm: "LightGBM",
 };
-
-const SCENARIOS = [
-  {
-    name: "Regular weekday",
-    patch: { is_holiday: 0, is_exam_week: 0, is_event: 0, menu_type: "Biryani", temp_c: 26, rain_mm: 0 },
-  },
-  {
-    name: "Campus event",
-    patch: { is_holiday: 0, is_exam_week: 0, is_event: 1, menu_type: "Special", temp_c: 27, rain_mm: 0 },
-  },
-  {
-    name: "Exam week",
-    patch: { is_holiday: 0, is_exam_week: 1, is_event: 0, menu_type: "Dal-Rice", temp_c: 25, rain_mm: 0 },
-  },
-  {
-    name: "Rainy day",
-    patch: { is_holiday: 0, is_exam_week: 0, is_event: 0, menu_type: "Chapati-Curry", temp_c: 21, rain_mm: 28 },
-  },
-];
 
 function addOneDay(isoDate) {
   const parts = isoDate.split("-").map(Number);
@@ -198,8 +179,10 @@ export default function App() {
     prep_recommended: false,
   });
 
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [showUpdatedToast, setShowUpdatedToast] = useState(false);
+  const userChangedRef = useRef(false);
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -244,7 +227,6 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     async function loadRecommendation() {
-      setLoading(true);
       setError(null);
       try {
         const result = await fetchRecommend({
@@ -259,11 +241,16 @@ export default function App() {
         if (!cancelled) {
           setStaffData(sheet);
           setCopied(false);
+          if (userChangedRef.current) {
+            setShowUpdatedToast(true);
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = setTimeout(() => {
+              setShowUpdatedToast(false);
+            }, 2400);
+          }
         }
       } catch (err) {
         if (!cancelled) setError(err.message);
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     }
     loadRecommendation();
@@ -272,12 +259,25 @@ export default function App() {
     };
   }, [context]);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   function updateField(field, value) {
+    userChangedRef.current = true;
     setContext((prev) => ({ ...prev, [field]: value }));
   }
 
-  function applyScenario(patch) {
-    setContext((prev) => ({ ...prev, ...patch }));
+  function selectRegularWeekday() {
+    userChangedRef.current = true;
+    setContext((prev) => ({
+      ...prev,
+      is_holiday: 0,
+      is_exam_week: 0,
+      is_event: 0,
+    }));
   }
 
   async function handleCopyWhatsApp() {
@@ -329,8 +329,25 @@ export default function App() {
       )
     : 50;
 
+  const isRegularWeekday =
+    context.is_holiday === 0 && context.is_exam_week === 0 && context.is_event === 0;
+
   return (
     <div className="page-shell">
+      {showUpdatedToast && (
+        <div className="update-toast" role="status" aria-live="polite">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M4.5 10.5L8.2 14.2L15.5 6.5"
+              stroke="#ffffff"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>Values updated</span>
+        </div>
+      )}
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
@@ -414,26 +431,8 @@ export default function App() {
           <div className="command-grid">
             <aside className="card controls-panel">
               <div className="card-header" style={{ marginBottom: 0 }}>
-                <h2 className="card-title">Tomorrow&apos;s Service</h2>
+                <h2 className="card-title">Today&apos;s Service</h2>
                 <span className="card-caption">Inputs</span>
-              </div>
-
-              <div className="field-group">
-                <div className="field-label">
-                  <span>Presets</span>
-                </div>
-                <div className="preset-row">
-                  {SCENARIOS.map((sc) => (
-                    <button
-                      key={sc.name}
-                      type="button"
-                      className="preset-btn"
-                      onClick={() => applyScenario(sc.patch)}
-                    >
-                      {sc.name}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               <label className="field-group">
@@ -467,6 +466,11 @@ export default function App() {
               </div>
 
               <div className="switch-list">
+                <SwitchItem
+                  label="Regular weekday"
+                  checked={isRegularWeekday}
+                  onChange={selectRegularWeekday}
+                />
                 <SwitchItem
                   label="Public holiday"
                   checked={context.is_holiday === 1}
@@ -515,14 +519,6 @@ export default function App() {
                   onChange={(e) => updateField("rain_mm", Math.max(0, Number(e.target.value)))}
                 />
               </label>
-
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={() => setContext((prev) => ({ ...prev }))}
-              >
-                {loading ? "Updating..." : "Update forecast"}
-              </button>
             </aside>
 
             <section className="stack">
