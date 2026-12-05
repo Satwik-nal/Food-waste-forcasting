@@ -1,0 +1,25 @@
+{
+  "feature_cols": [
+    "lag_1",
+    "lag_7",
+    "roll_mean_7",
+    "weekday",
+    "month",
+    "is_holiday",
+    "is_exam_week",
+    "is_event",
+    "menu_type",
+    "temp_c",
+    "rain_mm"
+  ],
+  "menu_types": [
+    "Biryani",
+    "Dal-Rice",
+    "Chapati-Curry",
+    "Special"
+  ],
+  "train_end": "2026-07-07",
+  "val_end": "2026-09-05",
+  "lightgbm_version": "4.6.0",
+  "trained_at": "2026-12-05T07:28:13.230130+00:00"
+}
